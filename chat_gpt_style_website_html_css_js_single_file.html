@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Chat UI — Not ChatGPT</title>
+  <style>
+    :root{
+      --bg:#0f1115;           /* page background */
+      --panel:#11131a;        /* sidebar/main panels */
+      --panel-2:#0b0d12;      /* topbar/composer */
+      --text:#e5e7eb;         /* primary text */
+      --muted:#9aa3b2;        /* secondary text */
+      --accent:#10a37f;       /* action green */
+      --accent-2:#3b82f6;     /* link-ish blue */
+      --outline:#293042;      /* borders */
+      --chip:#1a1f2b;         /* pills */
+      --user:#1e293b;         /* user bubble */
+      --assistant:#141821;    /* assistant bubble */
+      --code-bg:#0c0f14;      /* code block */
+      --shadow: 0 10px 30px rgba(0,0,0,.35);
+      --radius: 16px;
+    }
+    .light{
+      --bg:#f6f7fb; --panel:#ffffff; --panel-2:#f8fafc; --text:#0b1220; --muted:#4b5563; --outline:#e5e7eb; --chip:#eef2f7; --user:#e9eef8; --assistant:#f3f4f6; --code-bg:#f6f8fb; --shadow:0 10px 30px rgba(2,6,23,.08);
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";}
+    a{color:var(--accent-2);text-decoration:none}
+    .app{display:grid;grid-template-columns:280px 1fr;min-height:100dvh}
+    /* Sidebar */
+    .sidebar{background:var(--panel);border-right:1px solid var(--outline);display:flex;flex-direction:column;position:relative}
+    .sidebar .top{padding:12px;border-bottom:1px solid var(--outline);display:flex;gap:8px;align-items:center}
+    .btn{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--outline);background:var(--chip);color:var(--text);padding:10px 12px;border-radius:10px;cursor:pointer;transition:.15s transform ease, .15s background ease}
+    .btn:hover{transform:translateY(-1px)}
+    .btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+    .btn.ghost{background:transparent}
+    .btn.icon{padding:8px;border-radius:12px}
+    .icon{width:18px;height:18px;display:inline-block}
+    .search{padding:8px 12px}
+    .search input{width:100%;padding:10px 12px;border-radius:10px;background:var(--panel-2);border:1px solid var(--outline);color:var(--text)}
+    .convos{flex:1;overflow:auto;padding:8px 8px 80px}
+    .convo{display:flex;align-items:center;gap:10px;padding:10px;border-radius:12px;cursor:pointer;border:1px solid transparent}
+    .convo:hover{background:var(--panel-2);border-color:var(--outline)}
+    .convo.active{background:var(--panel-2);border-color:var(--outline)}
+    .convo .title{font-weight:600}
+    .convo .meta{font-size:12px;color:var(--muted)}
+    .sidebar .bottom{position:sticky;bottom:0;background:linear-gradient(180deg, rgba(0,0,0,0), var(--panel) 30%);padding:12px;border-top:1px solid var(--outline);display:flex;gap:8px;justify-content:space-between}
+    .collapse{position:absolute;right:-14px;top:14px;background:var(--panel);border:1px solid var(--outline);border-radius:999px;padding:6px;box-shadow:var(--shadow);cursor:pointer}
+
+    /* Main */
+    .main{display:grid;grid-template-rows:auto 1fr auto;height:100%;}
+    .topbar{position:sticky;top:0;z-index:5;background:var(--panel-2);border-bottom:1px solid var(--outline);display:flex;align-items:center;justify-content:space-between;padding:10px 14px}
+    .titlewrap{display:flex;align-items:center;gap:10px}
+    .titlewrap h1{font-size:14px;margin:0;font-weight:700}
+    .pill{background:var(--chip);border:1px solid var(--outline);padding:6px 10px;border-radius:999px;font-size:12px;color:var(--muted)}
+    .actions{display:flex;gap:6px;align-items:center}
+
+    .messages{padding:20px 0;overflow:auto}
+    .container{max-width:900px;margin:0 auto;padding:0 16px}
+    .message{display:grid;grid-template-columns:48px 1fr;gap:12px;padding:14px 12px}
+    .message .avatar{width:40px;height:40px;border-radius:10px;background:#0c0e14;display:grid;place-items:center;border:1px solid var(--outline)}
+    .message.user .avatar{background:#0b1a2b}
+    .bubble{background:var(--assistant);border:1px solid var(--outline);padding:14px 16px;border-radius:16px;box-shadow:var(--shadow)}
+    .message.user .bubble{background:var(--user)}
+    .bubble p{margin:0 0 10px}
+    .bubble pre{background:var(--code-bg);border:1px solid var(--outline);padding:12px;border-radius:12px;overflow:auto}
+    .codebar{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--muted);margin-bottom:6px}
+    .copy{cursor:pointer;border:1px solid var(--outline);padding:6px 8px;border-radius:8px;background:var(--chip)}
+
+    .composer{position:sticky;bottom:0;background:linear-gradient(180deg, rgba(0,0,0,0), var(--panel-2) 15%, var(--panel-2));border-top:1px solid var(--outline);padding:16px}
+    .composer .box{max-width:900px;margin:0 auto;display:flex;align-items:flex-end;gap:8px}
+    .composer textarea{flex:1;min-height:44px;max-height:240px;resize:none;padding:12px 14px;border-radius:14px;border:1px solid var(--outline);background:var(--panel);color:var(--text);line-height:1.35}
+    .kbd{font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;font-size:12px;color:var(--muted)}
+    .hint{display:flex;align-items:center;justify-content:space-between;margin-top:8px;color:var(--muted)}
+
+    .scroller{position:fixed;right:20px;bottom:100px;border:1px solid var(--outline);background:var(--chip);backdrop-filter:blur(6px);padding:10px;border-radius:999px;box-shadow:var(--shadow);display:none}
+    .scroller.show{display:block}
+
+    /* Collapsed sidebar */
+    .collapsed .sidebar{width:72px}
+    .collapsed{grid-template-columns:72px 1fr}
+    .collapsed .hide-when-collapsed{display:none}
+    .sidebar, .main{transition:width .2s ease}
+
+    /* Mobile */
+    @media (max-width: 900px){
+      .app{grid-template-columns:1fr}
+      .sidebar{position:fixed;inset:0 30% 0 0;transform:translateX(-100%);transition:transform .2s ease;z-index:20;box-shadow:var(--shadow)}
+      .sidebar.open{transform:none}
+      .overlay{position:fixed;inset:0;background:rgba(0,0,0,.4);backdrop-filter:blur(2px);display:none}
+      .overlay.show{display:block}
+      .collapse{display:none}
+      .topbar .btn.icon.menu{display:inline-flex}
+    }
+    @media (min-width: 901px){
+      .topbar .btn.icon.menu{display:none}
+    }
+  </style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <button class="collapse" id="collapseBtn" title="Collapse sidebar" aria-label="Collapse sidebar">⟨⟩</button>
+      <div class="top">
+        <button class="btn primary" id="newChatBtn">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+          <span class="hide-when-collapsed">New chat</span>
+        </button>
+        <button class="btn icon ghost" id="themeBtn" title="Toggle theme" aria-label="Toggle theme">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+        </button>
+      </div>
+      <div class="search">
+        <input id="search" type="search" placeholder="Search conversations"/>
+      </div>
+      <div class="convos" id="convoList"></div>
+      <div class="bottom">
+        <button class="btn icon ghost" id="settingsBtn" title="Settings"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c0 .67.39 1.27 1 1.51H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+        <button class="btn icon ghost" id="helpBtn" title="Help"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 9a3 3 0 1 1 6 0c0 3-3 3-3 6"/><path d="M12 17h.01"/></svg></button>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div class="titlewrap">
+          <button class="btn icon menu" id="mobileMenu" aria-label="Open menu" title="Open menu">☰</button>
+          <h1 id="chatTitle">New chat</h1>
+          <span class="pill" id="modelPill">Model • GPT‑Next</span>
+        </div>
+        <div class="actions">
+          <span class="pill">Beta</span>
+          <button class="btn icon ghost" id="renameBtn" title="Rename chat">✎</button>
+        </div>
+      </header>
+
+      <section class="messages" id="messages">
+        <div class="container" id="msgContainer">
+          <article class="message assistant">
+            <div class="avatar" aria-hidden="true">🤖</div>
+            <div class="bubble">
+              <p>Hey! This is a <strong>ChatGPT‑style</strong> UI demo. It’s not using any OpenAI assets or trademarks — just vibes.</p>
+              <p>Use the box below to send a message. <span class="kbd">Shift+Enter</span> for newline.</p>
+              <div class="codebar"><span>html</span><button class="copy" data-copy="#demoCode">Copy</button></div>
+              <pre id="demoCode"><code>&lt;div class="message assistant"&gt;Hello! Chat vibes, no trademark.&lt;/div&gt;</code></pre>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <div class="composer">
+        <div class="box">
+          <button class="btn icon" id="attachBtn" title="Attach">➕</button>
+          <textarea id="input" placeholder="Message…"></textarea>
+          <button class="btn" id="sendBtn" title="Send">Send</button>
+        </div>
+        <div class="box hint">
+          <span><span class="kbd">Enter</span> to send • <span class="kbd">Shift+Enter</span> for newline</span>
+          <span class="kbd">/settings • /clear • /title</span>
+        </div>
+      </div>
+    </main>
+  </div>
+  <div class="overlay" id="overlay"></div>
+  <button class="scroller" id="scrollBtn" title="Scroll to bottom">↓</button>
+
+  <script>
+    const app = document.getElementById('app');
+    const sidebar = document.getElementById('sidebar');
+    const convoList = document.getElementById('convoList');
+    const newChatBtn = document.getElementById('newChatBtn');
+    const collapseBtn = document.getElementById('collapseBtn');
+    const themeBtn = document.getElementById('themeBtn');
+    const mobileMenu = document.getElementById('mobileMenu');
+    const overlay = document.getElementById('overlay');
+
+    const messages = document.getElementById('messages');
+    const msgContainer = document.getElementById('msgContainer');
+    const input = document.getElementById('input');
+    const sendBtn = document.getElementById('sendBtn');
+    const chatTitle = document.getElementById('chatTitle');
+    const scrollBtn = document.getElementById('scrollBtn');
+
+    const modelPill = document.getElementById('modelPill');
+
+    // ---- State ----
+    let state = {
+      theme: localStorage.getItem('theme') || 'dark',
+      chats: JSON.parse(localStorage.getItem('chats')||'[]'),
+      activeId: null,
+    };
+
+    function save(){
+      localStorage.setItem('chats', JSON.stringify(state.chats));
+      localStorage.setItem('theme', state.theme);
+    }
+
+    function uid(){ return Math.random().toString(36).slice(2,9); }
+    function now(){ return new Date().toLocaleString(); }
+
+    // ---- Theme ----
+    function applyTheme(){
+      if(state.theme==='light') document.body.classList.add('light'); else document.body.classList.remove('light');
+    }
+    applyTheme();
+
+    themeBtn.addEventListener('click',()=>{
+      state.theme = state.theme==='light'?'dark':'light';
+      applyTheme();
+      save();
+    });
+
+    // ---- Sidebar ----
+    collapseBtn.addEventListener('click',()=>{
+      app.classList.toggle('collapsed');
+    });
+    mobileMenu.addEventListener('click',()=>{ sidebar.classList.add('open'); overlay.classList.add('show'); });
+    overlay.addEventListener('click',()=>{ sidebar.classList.remove('open'); overlay.classList.remove('show'); });
+
+    // ---- Chats ----
+    function createChat(){
+      const id = uid();
+      const chat = {id, title:'New chat', created: Date.now(), msgs:[]};
+      state.chats.unshift(chat); state.activeId = id; save();
+      renderConvos(); loadActive();
+    }
+    function getActive(){ return state.chats.find(c=>c.id===state.activeId); }
+    function setTitleFromFirst(){
+      const c = getActive();
+      if(!c) return; if(c.msgs.length===0) return;
+      const firstUser = c.msgs.find(m=>m.role==='user');
+      if(firstUser){ c.title = (firstUser.text||'New chat').slice(0, 40); save(); renderConvos(); }
+    }
+
+    function renderConvos(filter=''){
+      convoList.innerHTML = '';
+      state.chats.filter(c=>c.title.toLowerCase().includes(filter.toLowerCase()))
+        .forEach(c=>{
+          const el = document.createElement('div'); el.className = 'convo'+(c.id===state.activeId?' active':'');
+          el.innerHTML = `<div class="avatar">💬</div>
+            <div class="meta-area">
+              <div class="title">${escapeHtml(c.title)}</div>
+              <div class="meta">${new Date(c.created).toLocaleDateString()}</div>
+            </div>`;
+          el.addEventListener('click',()=>{ state.activeId=c.id; save(); renderConvos(); loadActive(); if(window.innerWidth<901){ sidebar.classList.remove('open'); overlay.classList.remove('show'); } });
+          convoList.appendChild(el);
+        });
+    }
+
+    document.getElementById('search').addEventListener('input', (e)=> renderConvos(e.target.value));
+
+    newChatBtn.addEventListener('click',()=>{ createChat(); input.focus(); });
+
+    // ---- Messages ----
+    function renderMsgs(){
+      const c = getActive();
+      msgContainer.innerHTML = '';
+      // starter system message shown only when no chat
+      if(!c || c.msgs.length===0){
+        const intro = document.querySelector('article.message.assistant');
+        if(intro) msgContainer.appendChild(intro.cloneNode(true));
+        chatTitle.textContent = c?c.title:'New chat';
+        return;
+      }
+      chatTitle.textContent = c.title || 'Conversation';
+      c.msgs.forEach(m=>{
+        msgContainer.appendChild(messageEl(m.role, m.text));
+      });
+      scrollToBottom();
+    }
+
+    function messageEl(role, text){
+      const wrap = document.createElement('article');
+      wrap.className = `message ${role}`;
+      const avatar = document.createElement('div'); avatar.className='avatar'; avatar.textContent = role==='user'?'🙂':'🤖';
+      const bubble = document.createElement('div'); bubble.className='bubble';
+      bubble.appendChild(renderMarkdown(text));
+      wrap.appendChild(avatar); wrap.appendChild(bubble); return wrap;
+    }
+
+    // basic markdown-ish rendering for code blocks ```lang\ncode\n```
+    function renderMarkdown(text){
+      const frag = document.createDocumentFragment();
+      const parts = splitCodeBlocks(text);
+      parts.forEach(p=>{
+        if(p.type==='code'){
+          const block = document.createElement('div');
+          block.innerHTML = `<div class="codebar"><span>${escapeHtml(p.lang||'code')}</span><button class="copy">Copy</button></div>`;
+          const pre = document.createElement('pre'); const code = document.createElement('code');
+          code.textContent = p.content; pre.appendChild(code); block.appendChild(pre);
+          block.querySelector('.copy').addEventListener('click',()=>{
+            navigator.clipboard.writeText(p.content);
+            toast('Copied code');
+          });
+          frag.appendChild(block);
+        } else {
+          const pEl = document.createElement('p'); pEl.innerHTML = linkify(escapeHtml(p.content)); frag.appendChild(pEl);
+        }
+      });
+      return frag;
+    }
+
+    function splitCodeBlocks(text){
+      const re = /```(\w+)?\n([\s\S]*?)```/g; let m; let last = 0; const out=[];
+      while((m=re.exec(text))){
+        if(m.index>last) out.push({type:'text', content:text.slice(last, m.index)});
+        out.push({type:'code', lang:m[1]||'', content:m[2]});
+        last = re.lastIndex;
+      }
+      if(last<text.length) out.push({type:'text', content:text.slice(last)});
+      return out;
+    }
+
+    function linkify(s){
+      return s.replace(/(https?:\/\/[\w.-]+\.[\w.-]+\S*)/g, '<a href="$1" target="_blank" rel="noreferrer noopener">$1<\/a>');
+    }
+
+    function escapeHtml(s){ return s.replace(/[&<>\"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;','\'':'&#39;'}[c])); }
+
+    function addMessage(role, text){
+      const c = getActive(); if(!c){ createChat(); return addMessage(role, text); }
+      c.msgs.push({role, text, t:Date.now()}); save(); renderMsgs();
+    }
+
+    // Fake assistant reply with typing indicator
+    function assistantReply(prompt){
+      const thinking = messageEl('assistant', '…');
+      thinking.querySelector('.bubble').innerHTML = '<p class="typing">Thinking<span class="dots">…</span></p>';
+      msgContainer.appendChild(thinking); scrollToBottom();
+      setTimeout(()=>{
+        thinking.remove();
+        const reply = `You said: ${prompt}\n\n> This is a static demo. Wire this box to your model/server to make it real.`;
+        addMessage('assistant', reply);
+      }, 600);
+    }
+
+    // ---- Composer ----
+    function autoSize(){ input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 240) + 'px'; }
+    input.addEventListener('input', autoSize); autoSize();
+
+    input.addEventListener('keydown', (e)=>{
+      if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); send(); }
+    });
+
+    sendBtn.addEventListener('click', send);
+
+    function send(){
+      const text = input.value.trim(); if(!text) return; input.value=''; autoSize();
+      if(text.startsWith('/')) return commands(text);
+      addMessage('user', text);
+      setTitleFromFirst();
+      assistantReply(text);
+    }
+
+    // commands: /clear /title New name /settings
+    function commands(cmd){
+      const [name, ...rest] = cmd.slice(1).split(' ');
+      if(name==='clear'){ const c=getActive(); if(c){ c.msgs=[]; save(); renderMsgs(); toast('Cleared'); } return; }
+      if(name==='title'){ const c=getActive(); if(c){ c.title = rest.join(' ').trim()||'Untitled'; save(); renderConvos(); chatTitle.textContent=c.title; toast('Renamed'); } return; }
+      if(name==='settings'){ toast('No settings panel in this demo 🤷‍♂️'); return; }
+      toast('Unknown command');
+    }
+
+    // ---- Scroll helpers ----
+    function atBottom(){ const el = messages; return Math.abs(el.scrollHeight - el.scrollTop - el.clientHeight) < 4; }
+    function scrollToBottom(){ messages.scrollTop = messages.scrollHeight; }
+    messages.addEventListener('scroll', ()=>{ scrollBtn.classList.toggle('show', !atBottom()); });
+    scrollBtn.addEventListener('click', scrollToBottom);
+
+    // ---- Toast ----
+    let toastEl; function toast(msg){
+      if(!toastEl){ toastEl = document.createElement('div'); toastEl.style.cssText = 'position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--panel);color:var(--text);border:1px solid var(--outline);padding:10px 14px;border-radius:999px;box-shadow:var(--shadow);z-index:50;opacity:0;transition:opacity .15s'; document.body.appendChild(toastEl); }
+      toastEl.textContent = msg; toastEl.style.opacity = '1'; setTimeout(()=> toastEl.style.opacity='0', 1400);
+    }
+
+    // ---- Init ----
+    if(state.chats.length===0){ createChat(); }
+    else { state.activeId = state.chats[0].id; renderConvos(); loadActive(); }
+
+    function loadActive(){
+      const c = getActive(); if(!c) return; chatTitle.textContent = c.title; renderMsgs(); renderConvos();
+    }
+
+    // Pre-populate a second example chat
+    if(state.chats.length<2){
+      state.chats.push({id:uid(), title:'Docs brainstorm', created:Date.now()-3600e3, msgs:[
+        {role:'user', text:'Give me a plan to ship v1 docs.'},
+        {role:'assistant', text:'Start with IA → Landing, Getting started, Guides, API, FAQ.'}
+      ]}); save(); renderConvos();
+    }
+
+    // Copy demo code button in the intro card
+    document.addEventListener('click', (e)=>{
+      if(e.target.matches('[data-copy]')){
+        const sel = e.target.getAttribute('data-copy');
+        const node = document.querySelector(sel);
+        if(node){ navigator.clipboard.writeText(node.innerText); toast('Copied'); }
+      }
+    });
+  </script>
+</body>
+</html>
